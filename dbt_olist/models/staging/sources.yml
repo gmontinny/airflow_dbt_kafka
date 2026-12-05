@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: iceberg_bronze
+    description: "Tabelas Iceberg brutas geradas pela ingestão contínua via Spark Structured Streaming."
+    database: iceberg
+    schema: raw_olist_staging
+    freshness:
+      warn_after: {count: 6, period: hour}
+      error_after: {count: 24, period: hour}
+    loaded_at_field: ingestion_timestamp
+    tables:
+      - name: bronze_orders
+      - name: bronze_customers
+      - name: bronze_order_items
+      - name: bronze_order_payments
+      - name: bronze_order_reviews
+      - name: bronze_products
+      - name: bronze_sellers
+      - name: bronze_geolocation
+      - name: bronze_category_translation
+
+  - name: raw_olist
+    description: "Tabelas Parquet brutas geradas pela ingestão batch via Spark (Pipeline batch)."
+    database: iceberg
+    schema: raw_olist
+    tables:
+      - name: orders
+      - name: customers
+      - name: order_items
+      - name: order_payments
+      - name: order_reviews
+      - name: products
+      - name: sellers
+      - name: geolocation
+      - name: product_category_name_translation

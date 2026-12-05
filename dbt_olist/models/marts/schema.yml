@@ -1,0 +1,56 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: "Tabela fato de pedidos (Gold / Iceberg). Granularidade: 1 linha por order_id."
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: customer_id
+        tests: [not_null]
+      - name: order_status
+        tests: [not_null]
+      - name: order_date
+        tests: [not_null]
+      - name: is_delivered
+        tests: [not_null]
+      - name: delivered_on_time
+        tests: [not_null]
+      - name: total_payment_value
+        tests: [not_null]
+      - name: total_items
+        tests: [not_null]
+      - name: total_order_value
+        tests: [not_null]
+      - name: dbt_updated_at
+        tests: [not_null]
+
+  - name: dim_customers
+    description: "Dimensão de clientes (Gold / Iceberg). Granularidade: 1 linha por customer_unique_id."
+    columns:
+      - name: customer_unique_id
+        tests: [unique, not_null]
+      - name: customer_id
+        tests: [not_null]
+      - name: customer_state
+        tests: [not_null]
+      - name: total_orders
+        tests: [not_null]
+      - name: lifetime_value
+        tests: [not_null]
+      - name: dbt_updated_at
+        tests: [not_null]
+
+  - name: dim_sellers
+    description: "Dimensão de vendedores (Gold / Iceberg). Granularidade: 1 linha por seller_id."
+    columns:
+      - name: seller_id
+        tests: [unique, not_null]
+      - name: seller_state
+        tests: [not_null]
+      - name: total_orders
+        tests: [not_null]
+      - name: total_revenue
+        tests: [not_null]
+      - name: dbt_updated_at
+        tests: [not_null]
