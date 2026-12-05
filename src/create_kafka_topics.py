@@ -49,6 +49,9 @@ def _dlq_topic(name: str) -> TopicConfig:
 
 
 TOPICS: list[TopicConfig] = [
+    TopicConfig(name="olist.producer.checkpoints", partitions=1, config={
+        "cleanup.policy": "compact", "min.insync.replicas": "1",
+    }),
     _event_topic("olist.raw.orders", 4),
     _event_topic("olist.raw.order_items", 4),
     _event_topic("olist.raw.order_payments", 4),

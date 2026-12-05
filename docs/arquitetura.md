@@ -16,7 +16,7 @@ CSV files (data/)
      ▼
 [stream_to_bronze]
   Spark Connect 4.x (gRPC sc://spark-connect:15002)
-  Structured Streaming — trigger 10s
+  Structured Streaming — availableNow na DAG
   from_avro() — descarta 5 bytes prefixo Confluent
   Escrita Iceberg append + checkpointing S3A
      │
@@ -35,7 +35,7 @@ CSV files (data/)
   dbt run --select marts
   Trino → Iceberg incremental merge
   Particionamento: month(order_date)
-  post_hook: OPTIMIZE + expire_snapshots
+  post_hook: OPTIMIZE
      │
      ▼  raw_olist_marts.fct_orders / dim_customers / dim_sellers
 ```
@@ -96,13 +96,14 @@ O Spark Connect (modo `sc://`) separa o driver do cliente:
 Apache Iceberg foi escolhido sobre Delta Lake e Hudi porque:
 - Suporte nativo no Trino (conector `iceberg`) — necessário para o dbt
 - `incremental_strategy=merge` no dbt-trino requer Iceberg (Delta não é suportado pelo conector Trino)
-- `OPTIMIZE` e `expire_snapshots` via SQL no Trino (post_hook dbt)
+- `OPTIMIZE` via SQL no Trino (post_hook dbt); expiração de snapshots não é automática
 - Particionamento oculto: `month(order_date)` sem expor a coluna de partição
 
 ### 7. Hive Metastore como catálogo
 
 O Hive Metastore armazena os metadados das tabelas Iceberg (localização S3, schema, partições). Tanto o Spark quanto o Trino apontam para o mesmo metastore:
 - Spark: `spark.sql.catalog.spark_catalog.uri=thrift://hive-metastore:9083`
+- Spark: `spark.sql.catalogImplementation=hive` para que o catálogo de sessão compartilhe os namespaces do Hive
 - Trino: `hive.metastore.uri=thrift://hive-metastore:9083`
 
 Isso garante que tabelas criadas pelo Spark sejam visíveis no Trino (e vice-versa) sem sincronização manual.

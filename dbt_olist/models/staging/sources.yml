@@ -5,10 +5,6 @@ sources:
     description: "Tabelas Iceberg brutas geradas pela ingestão contínua via Spark Structured Streaming."
     database: iceberg
     schema: raw_olist_staging
-    freshness:
-      warn_after: {count: 6, period: hour}
-      error_after: {count: 24, period: hour}
-    loaded_at_field: ingestion_timestamp
     tables:
       - name: bronze_orders
       - name: bronze_customers

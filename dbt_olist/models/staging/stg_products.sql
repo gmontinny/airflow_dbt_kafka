@@ -18,7 +18,10 @@ translations AS (
     SELECT product_category_name, product_category_name_english
     FROM (
         SELECT product_category_name, product_category_name_english,
-            ROW_NUMBER() OVER (PARTITION BY product_category_name ORDER BY product_category_name) AS row_num
+            ROW_NUMBER() OVER (
+                PARTITION BY LOWER(TRIM(product_category_name))
+                ORDER BY product_category_name_english, product_category_name
+            ) AS row_num
         FROM {{ source('raw_olist', 'product_category_name_translation') }}
         WHERE product_category_name IS NOT NULL
     ) WHERE row_num = 1
@@ -37,7 +40,9 @@ translations AS (
     SELECT product_category_name, product_category_name_english
     FROM (
         SELECT product_category_name, product_category_name_english,
-            ROW_NUMBER() OVER (PARTITION BY product_category_name ORDER BY CAST(kafka_offset AS BIGINT) DESC) AS row_num
+            ROW_NUMBER() OVER (
+                PARTITION BY LOWER(TRIM(product_category_name)) ORDER BY CAST(kafka_offset AS BIGINT) DESC
+            ) AS row_num
         FROM {{ source('iceberg_bronze', 'bronze_category_translation') }}
         WHERE product_category_name IS NOT NULL
     ) WHERE row_num = 1

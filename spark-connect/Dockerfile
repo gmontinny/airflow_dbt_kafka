@@ -23,6 +23,4 @@ COPY ./conf/spark-defaults.conf "$SPARK_HOME/conf/spark-defaults.conf"
 
 CMD ["/bin/bash", "-c", \
   "$SPARK_HOME/sbin/start-connect-server.sh \
-    --conf spark.hadoop.fs.s3a.access.key=${AWS_ACCESS_KEY_ID} \
-    --conf spark.hadoop.fs.s3a.secret.key=${AWS_SECRET_ACCESS_KEY} \
   && tail -f $SPARK_HOME/logs/*"]

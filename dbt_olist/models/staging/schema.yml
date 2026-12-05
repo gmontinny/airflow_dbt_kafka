@@ -22,7 +22,7 @@ models:
         tests: [not_null]
 
   - name: stg_customers
-    description: "Clientes desduplicados por customer_unique_id — Camada Silver."
+    description: "Clientes desduplicados por customer_id — Camada Silver."
     columns:
       - name: customer_id
         tests: [unique, not_null]

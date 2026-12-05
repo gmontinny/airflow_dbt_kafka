@@ -1,7 +1,7 @@
 {{
     config(
         materialized = 'view',
-        description  = 'Clientes desduplicados por customer_unique_id — Camada Silver.'
+        description  = 'Clientes desduplicados por customer_id — Camada Silver.'
     )
 }}
 
@@ -12,7 +12,7 @@ deduped AS (
     SELECT customer_id, customer_unique_id, customer_zip_code_prefix,
         LOWER(TRIM(customer_city)) AS customer_city, UPPER(TRIM(customer_state)) AS customer_state,
         CAST(NULL AS VARCHAR) AS ingestion_timestamp,
-        ROW_NUMBER() OVER (PARTITION BY customer_unique_id ORDER BY customer_id) AS row_num
+        ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY customer_unique_id) AS row_num
     FROM source WHERE customer_id IS NOT NULL AND customer_unique_id IS NOT NULL
 )
 
@@ -24,7 +24,7 @@ deduped AS (
         LOWER(TRIM(customer_city)) AS customer_city, UPPER(TRIM(customer_state)) AS customer_state,
         ingestion_timestamp,
         ROW_NUMBER() OVER (
-            PARTITION BY customer_unique_id ORDER BY CAST(kafka_offset AS BIGINT) DESC
+            PARTITION BY customer_id ORDER BY CAST(kafka_offset AS BIGINT) DESC
         ) AS row_num
     FROM source WHERE customer_id IS NOT NULL AND customer_unique_id IS NOT NULL
 )

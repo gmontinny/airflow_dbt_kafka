@@ -21,16 +21,14 @@ import subprocess
 import sys
 from datetime import datetime, timedelta
 
-from airflow.decorators import dag, task
+from airflow.sdk import dag, task
 
 logger = logging.getLogger(__name__)
 
 DBT_PROJECT_DIR = os.getenv("DBT_PROJECT_DIR", "/opt/airflow/dbt_olist")
 DBT_PROFILES_DIR = os.getenv("DBT_PROFILES_DIR", "/opt/airflow/dbt_olist")
-SPARK_CONNECT_URL = os.getenv("SPARK_CONNECT_URL", "sc://spark-connect:15002")
 KAFKA_BROKERS = os.getenv("KAFKA_BROKERS", "kafka:9093")
 DATA_DIR = os.getenv("DATA_DIR", "/opt/airflow/work-dir/data")
-STREAM_DURATION_SECONDS = int(os.getenv("STREAM_DURATION_SECONDS", "60"))
 
 default_args = {
     "owner": "airflow",
@@ -46,6 +44,7 @@ default_args = {
     schedule="@daily",
     start_date=datetime(2025, 1, 1),
     catchup=False,
+    max_active_runs=1,
     default_args=default_args,
     tags=["olist", "kafka", "spark", "dbt", "iceberg", "medalha"],
 )
@@ -87,95 +86,19 @@ def olist_pipeline():
     def produce_to_kafka() -> dict:
         """Produz todos os CSVs para os tópicos Kafka com serialização Avro."""
         sys.path.insert(0, "/opt/airflow")
-        from pathlib import Path
-        from src.producer_csv_kafka import TOPIC_MAP, _build_producer, produce_file
-        from src.schemas.registry import build_dlq_serializer, build_serializer
+        from src.producer_csv_kafka import produce_directory
 
-        producer = _build_producer()
-        dlq_serializer = build_dlq_serializer()
-        csv_files = list(Path(DATA_DIR).glob("*.csv"))
-
-        total_sent, total_dlq = 0, 0
-        for file_path in sorted(csv_files):
-            mapping = TOPIC_MAP.get(file_path.name)
-            if not mapping:
-                continue
-            sent, dlq = produce_file(
-                producer, file_path, mapping,
-                build_serializer(mapping.topic), dlq_serializer,
-            )
-            total_sent += sent
-            total_dlq += dlq
-            logger.info("%s → %s: enviados=%d dlq=%d", file_path.name, mapping.topic, sent, dlq)
-
-        producer.flush(timeout=120)
+        total_sent, total_dlq = produce_directory(DATA_DIR)
         logger.info("Produção concluída — enviados: %d | DLQ: %d", total_sent, total_dlq)
         return {"total_sent": total_sent, "total_dlq": total_dlq}
 
     @task(task_id="stream_to_bronze")
     def stream_to_bronze() -> dict:
-        """
-        Executa Spark Structured Streaming por STREAM_DURATION_SECONDS segundos,
-        consumindo todos os tópicos Kafka e gravando em tabelas Iceberg Bronze.
-        """
-        import time
+        """Consome os dados disponíveis no Kafka antes de iniciar o dbt."""
         sys.path.insert(0, "/opt/airflow")
-        from pyspark.sql import SparkSession
-        from pyspark.sql.avro.functions import from_avro
-        from pyspark.sql.functions import col, current_timestamp, expr
-        from pyspark.sql.types import StringType
-        from src.stream_kafka_to_bronze import (
-            BRONZE_DB, CATALOG, CHECKPOINT_BASE, SCHEMAS, TABLE_MAP,
-            _ensure_bronze_table, _fetch_avro_schema,
-        )
+        from src.stream_kafka_to_bronze import run_bronze_available_now
 
-        spark = SparkSession.builder.remote(SPARK_CONNECT_URL).getOrCreate()
-        queries = []
-
-        for topic, table in TABLE_MAP.items():
-            schema = SCHEMAS[topic]
-            avro_schema = _fetch_avro_schema(topic)
-            _ensure_bronze_table(spark, table, schema)
-
-            df_raw = (
-                spark.readStream.format("kafka")
-                .option("kafka.bootstrap.servers", KAFKA_BROKERS)
-                .option("subscribe", topic)
-                .option("startingOffsets", "earliest")
-                .option("failOnDataLoss", "false")
-                .load()
-            )
-            df_parsed = (
-                df_raw.select(
-                    expr("CAST(key AS STRING)").alias("kafka_key"),
-                    from_avro(expr("substring(value, 6)"), avro_schema).alias("_data"),
-                    expr("CAST(offset AS STRING)").alias("kafka_offset"),
-                    expr("CAST(timestamp AS STRING)").alias("kafka_timestamp"),
-                )
-                .select(
-                    *[col(f"_data.{f.name}").alias(f.name) for f in schema.fields],
-                    "kafka_key", "kafka_offset", "kafka_timestamp",
-                    current_timestamp().cast(StringType()).alias("ingestion_timestamp"),
-                )
-            )
-            query = (
-                df_parsed.writeStream.format("iceberg")
-                .outputMode("append")
-                .trigger(processingTime="10 seconds")
-                .option("checkpointLocation", f"{CHECKPOINT_BASE}/{table}")
-                .toTable(f"{CATALOG}.{BRONZE_DB}.{table}")
-            )
-            queries.append(query)
-            logger.info("Stream iniciado: %s → %s.%s.%s", topic, CATALOG, BRONZE_DB, table)
-
-        logger.info("Aguardando %ds para consumir mensagens...", STREAM_DURATION_SECONDS)
-        time.sleep(STREAM_DURATION_SECONDS)
-
-        for q in queries:
-            q.stop()
-
-        logger.info("Streaming Bronze concluído — %d streams processados.", len(queries))
-        return {"streams": len(queries), "duration_seconds": STREAM_DURATION_SECONDS}
+        return run_bronze_available_now()
 
     @task(task_id="dbt_silver")
     def dbt_silver() -> dict:
@@ -218,7 +141,7 @@ def olist_pipeline():
         )
         logger.info(result.stdout)
         if result.returncode != 0:
-            logger.warning("dbt test com falhas:\n%s", result.stderr)
+            raise RuntimeError(f"dbt test falhou:\n{result.stderr}")
         return {"returncode": result.returncode}
 
     # ── Orquestração ──────────────────────────────────────────────────────────

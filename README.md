@@ -173,7 +173,7 @@ setup_kafka_topics
 produce_to_kafka
        │
        ▼
-stream_to_bronze          ← Spark Streaming por 60s (configurável)
+stream_to_bronze          ← processa os dados disponíveis no Kafka
        │
        ▼
 dbt_silver                ← dbt run --select staging
@@ -194,7 +194,7 @@ dbt_test                  ← dbt test
 | `dbt_gold` | 30min | 2 | Marts Gold incrementais via Trino |
 | `dbt_test` | 30min | 2 | Testes de qualidade dbt |
 
-**Variável de ambiente:** `STREAM_DURATION_SECONDS` (padrão: `60`) controla por quanto tempo o Spark Streaming roda na task `stream_to_bronze`.
+O streaming usa `availableNow` e aguarda a conclusão dos tópicos antes de iniciar o dbt. O limite de execução da tarefa é definido por `execution_timeout` na DAG.
 
 ### Decisões de implementação da DAG (Airflow 3.x)
 
@@ -238,6 +238,8 @@ Tópicos transacionais usam `cleanup.policy=delete` (retenção por tempo). Dime
 ### Garantias do produtor
 
 - `enable.idempotence=True` — sem duplicatas em retries de rede
+- Transações e checkpoints em `olist.producer.checkpoints` evitam republicar lotes confirmados; arquivos alterados ou históricos sem checkpoint são recusados.
+- Consumidores devem usar `read_committed`; duplicatas anteriores e reprocessamentos sem checkpoints exigem reconciliação manual (veja `docs/operacao.md`).
 - `acks=all` — confirmação de todos os ISRs
 - `compression.type=zstd` — ~40-60% menor que sem compressão
 - DLQ automático para registros com chave ausente ou falha de serialização
@@ -311,9 +313,9 @@ dbt run --vars 'pipeline: batch'
 
 ### Estratégia incremental (marts)
 
-Os marts usam `incremental_strategy=merge` com `unique_key`. Na primeira execução processa tudo; nas seguintes filtra por `ingestion_timestamp >= MAX(dbt_updated_at) - 3 dias` para capturar late-arriving data.
+Os marts usam `incremental_strategy=merge` com `unique_key`. `fct_orders` recalcula os pedidos para incorporar itens e pagamentos tardios.
 
-`post_hook` nos marts executam `OPTIMIZE` (compacta arquivos pequenos) e `expire_snapshots` (remove snapshots Iceberg > 7 dias).
+Os `post_hook` dos marts executam `OPTIMIZE` para compactar arquivos pequenos. A expiração de snapshots não é executada automaticamente.
 
 ---
 
@@ -335,7 +337,7 @@ Os marts usam `incremental_strategy=merge` com `unique_key`. Na primeira execuç
 | `dbt-trino` | 1.8.0 | Adaptador dbt para Trino |
 | `apache-airflow-providers-fab` | — | Autenticação FAB no Airflow 3.x |
 | `apache-airflow-providers-celery` | 3.0.0 | CeleryExecutor no Airflow 3.x |
-| `apache-airflow-providers-apache-spark` | 4.0.0 | Integração Spark no Airflow |
+| ~~`apache-airflow-providers-apache-spark`~~ | — | **Não usar** — instala `pyspark-client` que conflita com `pyspark==4.0.0` |
 | `python-dotenv` | 1.1.1 | Carregamento de `.env` nos scripts standalone |
 | `requests` | 2.31.0 | Busca de schemas no Schema Registry via HTTP |
 
@@ -358,7 +360,6 @@ Os marts usam `incremental_strategy=merge` com `unique_key`. Na primeira execuç
 | `DATA_DIR` | `/opt/airflow/work-dir/data` | Caminho dos CSVs no container |
 | `DBT_PROJECT_DIR` | `/opt/airflow/dbt_olist` | Diretório do projeto dbt |
 | `DBT_PROFILES_DIR` | `/opt/airflow/dbt_olist` | Diretório do profiles.yml |
-| `STREAM_DURATION_SECONDS` | `60` | Duração do Spark Streaming na DAG |
 
 ---
 
@@ -415,6 +416,7 @@ make dbt-docs           # gera documentação dbt
 | `ImportError: cannot import name 'days_ago'` | `days_ago` foi removido no Airflow 3.x | Usar `datetime(2025, 1, 1)` diretamente no `start_date` |
 | `pull access denied for minio/minio` ou `minio/mc` | Imagens do Docker Hub com restrição de acesso | Usar `build: ./minio-server` e `build: ./minio-client` com `alpine:3.20 + apk` |
 | DAG com erro de parse no scheduler | Imports de `pyspark` ou conexões de rede no topo do módulo | Mover todos os imports pesados para dentro do corpo das funções `@task` |
+| `ImportError: cannot import name 'SparkExecutorInfo'` | `apache-airflow-providers-apache-spark` instala `pyspark-client` que conflita com `pyspark==4.0.0` | Remover `apache-airflow-providers-apache-spark` do `requirements.txt` — a conexão Spark Connect é feita diretamente via `SparkSession.builder.remote()`, sem necessidade do provider |
 | `set_compatibility` mascarando erro de `register_schema` | Ambos no mesmo bloco `try/except` | Separar em blocos `try/except` independentes |
 
 ---

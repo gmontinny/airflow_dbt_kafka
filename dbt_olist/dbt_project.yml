@@ -25,6 +25,3 @@ models:
       +incremental_strategy: merge
       +schema: raw_olist_marts
       +on_schema_change: append_new_columns
-      +table_properties:
-        format: "'PARQUET'"
-        partitioning: "ARRAY['month(order_date)']"

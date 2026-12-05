@@ -225,7 +225,10 @@ services:
     environment:
       SERVICE_NAME: metastore
       DB_DRIVER: postgres
-      SKIP_SCHEMA_INIT: "false"
+      METASTORE_DB_HOST: postgres-hive
+      METASTORE_DB_NAME: metastore
+      METASTORE_DB_USER: hive
+      METASTORE_DB_PASSWORD: hive
       SERVICE_OPTS: >-
         -Djavax.jdo.option.ConnectionDriverName=org.postgresql.Driver
         -Djavax.jdo.option.ConnectionURL=jdbc:postgresql://postgres-hive:5432/metastore

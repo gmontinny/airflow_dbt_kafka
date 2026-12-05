@@ -44,4 +44,36 @@
         <name>fs.s3a.connection.ssl.enabled</name>
         <value>false</value>
     </property>
+    <property>
+        <name>fs.s3a.connection.timeout</name>
+        <value>200000</value>
+    </property>
+    <property>
+        <name>fs.s3a.socket.timeout</name>
+        <value>200000</value>
+    </property>
+    <property>
+        <name>fs.s3a.connection.establish.timeout</name>
+        <value>50000</value>
+    </property>
+    <property>
+        <name>fs.s3a.attempts.maximum</name>
+        <value>3</value>
+    </property>
+    <property>
+        <name>fs.s3a.connection.maximum</name>
+        <value>100</value>
+    </property>
+    <property>
+        <name>fs.s3a.threads.max</name>
+        <value>10</value>
+    </property>
+    <property>
+        <name>fs.s3a.threads.keepalivetime</name>
+        <value>60000</value>
+    </property>
+    <property>
+        <name>fs.s3a.multipart.purge.age</name>
+        <value>86400000</value>
+    </property>
 </configuration>

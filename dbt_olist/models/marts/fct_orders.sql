@@ -4,26 +4,13 @@
         incremental_strategy = 'merge',
         unique_key           = 'order_id',
         on_schema_change     = 'append_new_columns',
-        post_hook = [
-            "ALTER TABLE {{ this }} EXECUTE optimize(file_size_threshold => '32MB')",
-            "ALTER TABLE {{ this }} EXECUTE expire_snapshots(retention_threshold => '7d')"
-        ]
+        post_hook = ["ALTER TABLE {{ this }} EXECUTE optimize(file_size_threshold => '32MB')"]
     )
 }}
 
-{% if is_incremental() %}
-WITH _watermark AS (
-    SELECT MAX(dbt_updated_at) - INTERVAL '3' DAY AS cutoff FROM {{ this }}
-),
-orders AS (
-    SELECT * FROM {{ ref('stg_orders') }}
-    WHERE TRY_CAST(ingestion_timestamp AS TIMESTAMP) >= (SELECT cutoff FROM _watermark)
-),
-{% else %}
 WITH orders AS (
     SELECT * FROM {{ ref('stg_orders') }}
 ),
-{% endif %}
 
 payments_agg AS (
     SELECT order_id,
